@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <Platforms>x64</Platforms>
+        <Configurations>Debug;Release;Verification</Configurations>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <RootNamespace>CSharpV.Demo.Calendar</RootNamespace>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Verification|x64'">
+        <CawdVerify>true</CawdVerify>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="C-Sharp-V.Analyzer" Version="2.0.2" PrivateAssets="all" />
+        <PackageReference Include="C-Sharp-V.Verification" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

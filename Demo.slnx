@@ -1,0 +1,17 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="Verification" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Bank/Bank.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Calendar/Calendar.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="Sensor/Sensor.csproj">
+    <Platform Project="x64" />
+  </Project>
+</Solution>
