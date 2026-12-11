@@ -1,0 +1,21 @@
+# Dependabot version updates: one pull request a week for the NuGet packages, and one for the GitHub Actions.
+# The Verification workflow builds each pull request, so a new C#V package that breaks a demo shows as a failed check.
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      nuget:
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
