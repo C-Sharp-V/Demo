@@ -15,10 +15,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="C-Sharp-V.Analyzer" Version="2.2.3">
+        <PackageReference Include="C-Sharp-V.Analyzer" Version="2.2.4">
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
-        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.1" PrivateAssets="all" />
+        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.2" PrivateAssets="all" />
         <PackageReference Include="dlebansais.MpfrDotNet" Version="1.1.1" />
     </ItemGroup>
 
