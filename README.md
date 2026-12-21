@@ -7,6 +7,7 @@ This solution contains demos of the C#V contract verification. Each demo is a sm
 | [Bank](Bank/README.md) | Code that handles money with exact rational numbers, the `mpq_t` type of MpfrDotNet. |
 | [Calendar](Calendar/README.md) | The rules of the Gregorian calendar, and the boundaries where dates often cause bugs. |
 | [Sensor](Sensor/README.md) | Code that uses `double`: NaN, the infinities, and the rounding of every operation. |
+| [Statistics](Statistics/README.md) | Loops verified with loop invariants, including nested loops and the absence of overflow. |
 
 ## Requirements
 

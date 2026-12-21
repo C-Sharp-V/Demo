@@ -11,8 +11,8 @@ The demo uses the four kinds of contracts: preconditions, postconditions, type i
 
 | Command | Result |
 |---------|--------|
-| `dotnet build -c Verification` | The verification succeeds, with no error. |
-| `dotnet build -c Verification -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `Date.NextDay`, `Date.PreviousDay` and `DateRange.ExtendToNextDay`, and no other error. |
+| `dotnet build -c Verification -p:Platform=x64` | The verification succeeds, with no error. |
+| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `Date.NextDay`, `Date.PreviousDay` and `DateRange.ExtendToNextDay`, and no other error. |
 
 The `Debug` and `Release` configurations build the code without verifying it.
 
