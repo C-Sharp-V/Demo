@@ -14,4 +14,7 @@
   <Project Path="Sensor/Sensor.csproj">
     <Platform Project="x64" />
   </Project>
+  <Project Path="Statistics/Statistics.csproj">
+    <Platform Project="x64" />
+  </Project>
 </Solution>

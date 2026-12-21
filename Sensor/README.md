@@ -12,8 +12,8 @@ Each type is small, and shows one aspect:
 
 | Command | Result |
 |---------|--------|
-| `dotnet build -c Verification` | The verification succeeds, with no error. |
-| `dotnet build -c Verification -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply` and `Smoother.Update`, and no other error. |
+| `dotnet build -c Verification -p:Platform=x64` | The verification succeeds, with no error. |
+| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply` and `Smoother.Update`, and no other error. |
 
 The `Debug` and `Release` configurations build the code without verifying it.
 
