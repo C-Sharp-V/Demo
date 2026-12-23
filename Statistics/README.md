@@ -10,13 +10,15 @@ The invariants are written in plain C#, with the `C-Sharp-V.LoopInvariant` packa
 + `FirstMultipleAbove` finds the smallest multiple of a step greater than a value, with a `do` loop.
 + `Sum` adds the bytes of an array, and shows that the sum cannot overflow.
 + `CountSmallerPairs` counts pairs of elements of two arrays, with nested `foreach` loops.
++ `Max` finds the largest element of an array, with a `for` loop and invariants on every element already seen.
++ `IndexOf` finds the first position of a value, with a `while` loop, and shows that a value that is not found is not in the array.
 
 ## Building
 
 | Command | Result |
 |---------|--------|
 | `dotnet build -c Verification -p:Platform=x64` | The verification succeeds, with no error. |
-| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum` and `CountSmallerPairs`, and no other error. |
+| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum`, `CountSmallerPairs` and `Max`, and no other error. |
 
 The `Debug` and `Release` configurations build the code without verifying it.
 
@@ -43,38 +45,38 @@ The invariant is not the condition of the loop combined with something else. Alt
 
 ## Counting The Elements Of A Foreach Loop
 
-In a `foreach` loop, the invariant often depends on the number of elements already processed, which C# gives no name to. The package writes it `<collection>.Index`:
+In a `foreach` loop, the invariant often depends on the number of elements already processed, which C# gives no name to. The package writes it `<collection>.Position`:
 
 ```csharp
 foreach (int value in values)
 {
-    Loop.Invariant(0 <= count && count <= values.Index);
+    Loop.Invariant(0 <= count && count <= values.Position);
 
     if (value > threshold)
         count = count + 1;
 }
 ```
 
-`values.Index` is 0 before the first iteration, and the number of elements after the last one, so the invariant gives the postcondition `count <= values.Length`. The verification already knows that `values.Index` is between 0 and the number of elements: there is no need to state it. `Index` has no value at runtime, and can only be used in an invariant.
+`values.Position` is 0 before the first iteration, and the number of elements after the last one, so the invariant gives the postcondition `count <= values.Length`. The verification already knows that `values.Position` is between 0 and the number of elements: there is no need to state it. `Position` has no value at runtime, and can only be used in an invariant.
 
 ## Overflow
 
-`Sum` adds bytes, which are at most 255. The invariant `sum <= byte.MaxValue * values.Index` bounds the sum at each iteration, so that the verification can prove that `sum + value` doesn't overflow. The precondition on the length of the array is required for the same reason: without it, the sum of a very long array would not fit in an `int`.
+`Sum` adds bytes, which are at most 255. The invariant `sum <= byte.MaxValue * values.Position` bounds the sum at each iteration, so that the verification can prove that `sum + value` doesn't overflow. The precondition on the length of the array is required for the same reason: without it, the sum of a very long array would not fit in an `int`.
 
 `FirstMultipleAbove` uses the same idea with a `do` loop, whose invariants are the last statements of the body: they are checked after each iteration, but not before the first one. The invariant `0 < multiple` is false when the loop starts, since `multiple` is 0, and true each time the condition is evaluated.
 
 ## Nested Loops
 
-In nested loops, each `foreach` loop has its own index, and the invariant of the inner loop can use the index of the outer loop:
+In nested loops, each `foreach` loop has its own position, and the invariant of the inner loop can use the position in the outer loop:
 
 ```csharp
 foreach (int x in first)
 {
-    Loop.Invariant(0 <= count && count <= MaxPairLength * first.Index);
+    Loop.Invariant(0 <= count && count <= MaxPairLength * first.Position);
 
     foreach (int y in second)
     {
-        Loop.Invariant(0 <= count && count <= MaxPairLength * first.Index + second.Index);
+        Loop.Invariant(0 <= count && count <= MaxPairLength * first.Position + second.Position);
 
         if (x < y)
             count = count + 1;
@@ -82,13 +84,36 @@ foreach (int x in first)
 }
 ```
 
-In the body of the outer loop, `first.Index` is the position of the current element `x`, from 0: the current element is not counted until its iteration completes. Each element of `first` adds at most `second.Length` pairs, which is at most `MaxPairLength`.
+In the body of the outer loop, `first.Position` is the position of the current element `x`, from 0: the current element is not counted until its iteration completes. Each element of `first` adds at most `second.Length` pairs, which is at most `MaxPairLength`.
 
 The bounds use the constant `MaxPairLength` rather than `second.Length`, since the verification proves a product of two variables much less reliably than a product by a constant.
 
+## Invariants On Every Element
+
+The postconditions of `Max` define its result exactly: it is an element of the array, `values.Contains(result)`, and no element is greater, `values.All(x => x <= result)`. The invariants state the same thing of the elements already seen, which are the first `i` elements, `values.Take(i)`:
+
+```csharp
+int max = values[0];
+for (int i = 1; i < values.Length; i++)
+{
+    Loop.Invariant(1 <= i && i <= values.Length);
+    Loop.Invariant(values.Take(i).Contains(max));
+    Loop.Invariant(values.Take(i).All(x => x <= max));
+
+    if (values[i] > max)
+        max = values[i];
+}
+```
+
+After the loop, `i` is `values.Length`, so the first `i` elements are the whole array, and the invariants are the postconditions. This is a common way to find an invariant: take the postcondition, and replace the whole array with the part that the loop has processed.
+
+`IndexOf` does the same with the absence of a value. The invariant `!values.Take(i).Contains(value)` states that the value is not in the elements already seen. When the loop ends without finding the value, it is not in the array.
+
+The queries are only in the contracts and the invariants: at runtime, the methods don't use LINQ.
+
 ## What The Verification Does Not Show
 
-The postconditions of the demo bound the results, but don't define them exactly: they state that the count is at most the number of elements, not that it is the number of elements greater than the threshold. A condition that says something of every element of an array, such as "no element is greater than the result" for a maximum, needs a LINQ query such as `All`, whose verification in a loop is not reliable in the current version of C#V.
+The postconditions of the counts and of the sum bound the results, but don't define them exactly: they state that the count is at most the number of elements, not that it is the number of elements greater than the threshold. The exact postcondition, `result == values.Count(x => x > threshold)`, is not proved by the current version of C#V, even with the same condition on the elements already seen as an invariant.
 
 ## Failing Variants
 
@@ -98,4 +123,5 @@ Build with `-p:DefineConstants=SHOW_FAILURES` to compile them instead of the cor
 |--------|---------|-------|
 | `CountAboveInRange` | The invariant `start <= i && i < end`, which is the condition of the loop. | `CAWD9001: this loop invariant could not be proved on entry`, for an empty range, and `CAWD9001: this invariant could not be proved to be maintained by the loop`, after the last iteration, both on the invariant. |
 | `Sum` | No invariant. | `CAWD9001: result of operation might violate newtype constraint for 'int32'`, on the addition, and `CAWD9001: a postcondition could not be proved on this return path`, on both bounds of the postcondition. |
-| `CountSmallerPairs` | The invariant of the inner loop `count <= MaxPairLength * first.Index`, which forgets the pairs already counted with the current element. | `CAWD9001: this invariant could not be proved to be maintained by the loop`, on the invariant of the inner loop. |
+| `CountSmallerPairs` | The invariant of the inner loop `count <= MaxPairLength * first.Position`, which forgets the pairs already counted with the current element. | `CAWD9001: this invariant could not be proved to be maintained by the loop`, on the invariant of the inner loop. |
+| `Max` | The search starts from 0 rather than from the first element. | `CAWD9001: this loop invariant could not be proved on entry`, on the invariant `values.Take(i).Contains(max)`: 0 may not be an element of the array. |

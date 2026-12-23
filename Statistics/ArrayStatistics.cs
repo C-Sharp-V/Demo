@@ -1,6 +1,7 @@
 namespace CSharpV.Demo.Statistics;
 
 using System;
+using System.Linq;
 using CSharpV.Contracts;
 
 /// <summary>
@@ -44,7 +45,7 @@ public static class ArrayStatistics
         int count = 0;
         foreach (int value in values)
         {
-            Loop.Invariant(0 <= count && count <= values.Index);
+            Loop.Invariant(0 <= count && count <= values.Position);
 
             if (value > threshold)
                 count = count + 1;
@@ -195,7 +196,7 @@ public static class ArrayStatistics
         int sum = 0;
         foreach (byte value in values)
         {
-            Loop.Invariant(0 <= sum && sum <= byte.MaxValue * values.Index);
+            Loop.Invariant(0 <= sum && sum <= byte.MaxValue * values.Position);
 
             sum = sum + value;
         }
@@ -230,15 +231,15 @@ public static class ArrayStatistics
         int count = 0;
         foreach (int x in first)
         {
-            Loop.Invariant(0 <= count && count <= MaxPairLength * first.Index);
+            Loop.Invariant(0 <= count && count <= MaxPairLength * first.Position);
 
             foreach (int y in second)
             {
 #if SHOW_FAILURES
-                // This invariant forgets the pairs already counted with the current element of first: first.Index is the position of this element.
-                Loop.Invariant(0 <= count && count <= MaxPairLength * first.Index);
+                // This invariant forgets the pairs already counted with the current element of first: first.Position is the position of this element.
+                Loop.Invariant(0 <= count && count <= MaxPairLength * first.Position);
 #else
-                Loop.Invariant(0 <= count && count <= MaxPairLength * first.Index + second.Index);
+                Loop.Invariant(0 <= count && count <= MaxPairLength * first.Position + second.Position);
 #endif
 
                 if (x < y)
@@ -247,5 +248,71 @@ public static class ArrayStatistics
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Finds the largest element of an array.
+    /// </summary>
+    /// <param name="values">The array.</param>
+    /// <returns>The largest element of <paramref name="values"/>.</returns>
+    /// <precondition cref="ArgumentNullException" condition="values is not null"><paramref name="values"/> is not <see langword="null"/>.</precondition>
+    /// <precondition cref="ArgumentException" condition="values.Length &gt; 0"><paramref name="values"/> is not empty.</precondition>
+    /// <nothrow/>
+    /// <postcondition condition="values.Contains(result)">The result is an element of the array.</postcondition>
+    /// <postcondition condition="values.All(x => x &lt;= result)">No element is greater than the result.</postcondition>
+    public static int Max(int[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        if (values.Length == 0)
+            throw new ArgumentException("The array is empty.", nameof(values));
+
+#if SHOW_FAILURES
+        // The search starts from 0, which may not be an element of the array: the result is wrong when all elements are negative.
+        int max = 0;
+#else
+        int max = values[0];
+#endif
+        for (int i = 1; i < values.Length; i++)
+        {
+            Loop.Invariant(1 <= i && i <= values.Length);
+            Loop.Invariant(values.Take(i).Contains(max));
+            Loop.Invariant(values.Take(i).All(x => x <= max));
+
+            if (values[i] > max)
+                max = values[i];
+        }
+
+        return max;
+    }
+
+    /// <summary>
+    /// Finds the first position of a value in an array.
+    /// </summary>
+    /// <param name="values">The array.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The position of the first element of <paramref name="values"/> equal to <paramref name="value"/>, or -1 if there is none.</returns>
+    /// <precondition cref="ArgumentNullException" condition="values is not null"><paramref name="values"/> is not <see langword="null"/>.</precondition>
+    /// <nothrow/>
+    /// <postcondition condition="-1 &lt;= result &amp;&amp; result &lt; values.Length">The result is -1 or a position in the array.</postcondition>
+    /// <postcondition condition="result != -1 || !values.Contains(value)">If the result is -1, the value is not in the array.</postcondition>
+    /// <postcondition condition="result == -1 || (values[result] == value &amp;&amp; !values.Take(result).Contains(value))">Otherwise, the value is at this position, and not before.</postcondition>
+    public static int IndexOf(int[] values, int value)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        int i = 0;
+        while (i < values.Length)
+        {
+            Loop.Invariant(0 <= i && i <= values.Length);
+            Loop.Invariant(!values.Take(i).Contains(value));
+
+            if (values[i] == value)
+                return i;
+
+            i = i + 1;
+        }
+
+        return -1;
     }
 }
