@@ -2,7 +2,7 @@
 
 This is the specification of the statistics demo, one of the demos of the C#V contract verification in the Demo solution.
 
-Status: specification, 2026-12-23. The demo uses Verification 1.2.4 and LoopInvariant 2.0.0, the first versions that support the `Position` property and prove invariants with LINQ queries reliably.
+Status: specification, 2026-12-23. The demo requires Verification 1.2.4 and LoopInvariant 2.0.0 or later, the first versions that support the `Position` property and prove invariants with LINQ queries reliably.
 
 ## Purpose
 

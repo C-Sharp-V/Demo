@@ -11,7 +11,7 @@ Money is the classic case where `double` gives wrong answers and fixed-point int
 + Interest is computed exactly, then rounded to whole cents explicitly, with a postcondition that bounds the rounding error.
 + The invariants of an account are that its balance is never negative and always a whole number of cents. The rounding of interest is what keeps the second one, and the verification checks it.
 
-The demo uses the four kinds of contracts: preconditions, postconditions, type invariants and the `<nothrow>` tag, and three `Debug.Assert` statements that give the verification an intermediate step (see [Account](#account)). The `<unverified>` tag is not used and not mentioned.
+The demo uses the four kinds of contracts: preconditions, postconditions, type invariants and the `<nothrow>` tag, and `Debug.Assert` statements that give the verification an intermediate step (see [Account](#account)). The `<unverified>` tag is not used and not mentioned.
 
 The reader is a C# developer who discovers C#V. The code must read as ordinary, well-written C#, with contracts that a developer would want to write anyway.
 
