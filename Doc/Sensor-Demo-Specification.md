@@ -2,7 +2,7 @@
 
 This is the specification of the sensor demo, one of the demos of the C#V contract verification in the Demo solution.
 
-Status: specification, 2026-11-24. The demo depends on the support of floating point by the CAWD translation, which is a proposal at this date (see [Prerequisite](#prerequisite)). It is implemented once that support is released.
+Status: specification, 2026-11-24, revised 2026-12-25 to make the pipeline mutable. The demo depends on the support of floating point by the CAWD translation, which is a proposal at this date (see [Prerequisite](#prerequisite)). It is implemented once that support is released.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ The demo shows what the verification brings to code that uses `double`: the valu
 + `SensorRange` shows NaN: where a precondition is needed to exclude it, and where the comparisons already handle it.
 + `Calibration` shows overflow: a result that is never NaN, but can be infinite.
 + `Smoother` shows rounding: a postcondition that is true for real numbers, false for doubles, and rejected by the verification.
-+ `SensorPipeline` shows how the contracts compose: the postconditions of each step establish the preconditions of the next one.
++ `SensorPipeline` shows how the contracts compose: the postconditions of each step establish the preconditions of the next one. It also shows an invariant on a property that changes.
 
 Together they use the four kinds of contracts: preconditions, postconditions, type invariants and the `<nothrow>` tag. The `<unverified>` tag is not used and not mentioned.
 
@@ -24,6 +24,8 @@ The demo needs the support of `double` described in the [floating-point proposal
 + `Math.Min` and `Math.Max`.
 
 Before implementing the demo, check the final specification for any difference with the proposal, in particular the rules on NaN in `Math.Min` and `Math.Max`, on which `Clamp` and `Update` depend.
+
+The invariant of `SensorPipeline` reads a property that changes. This needs versions of the C#V analyzer and of the verification package that support invariants over mutable state (C-Sharp-V/CawdTranslation#87).
 
 ## Solution Layout
 
@@ -63,7 +65,7 @@ The README of the project lists the variants and the error each one produces, as
 
 The conditions below are written in C#. In the documentation comments, `&&` and `<` are escaped as `&amp;&amp;` and `&lt;`. The contract tags are in the default order: preconditions, then `<nothrow>`, then postconditions.
 
-Each type has an explicit constructor: its invariant must be established when the instance is created, and the translation doesn't support an `init` accessor with a body. The constructor checks each precondition with a `throw` of the exception given by its `cref`. All the properties are get-only auto-properties, so the invariants read only state that doesn't change after construction.
+Each type has an explicit constructor: its invariant must be established when the instance is created, and the translation doesn't support an `init` accessor with a body. The constructor checks each precondition with a `throw` of the exception given by its `cref`. The properties are get-only auto-properties, except `SensorPipeline.Smoother`, whose `set` accessor is `private`.
 
 ### SensorRange
 
@@ -135,25 +137,27 @@ Failing variant of `Update`: `return new(Next, Alpha);`, without the clamping. B
 
 ### SensorPipeline
 
-The processing of a raw value: calibration, then clamping to the valid range, then smoothing. Each call returns a new instance with the updated smoother.
+The processing of a raw value: calibration, then clamping to the valid range, then smoothing. Each call updates the smoother.
 
-Invariant: `Range.Minimum <= Smoother.Value && Smoother.Value <= Range.Maximum`. The invariant reads the get-only properties of other immutable instances, and doesn't call `Range.Contains`.
+Invariant: `Range.Minimum <= Smoother.Value && Smoother.Value <= Range.Maximum`. The invariant reads `Smoother`, a property that changes. It is supported because only the code of `SensorPipeline` can write it, and because `Smoother` and `SensorRange` are immutable. The verification checks the invariant in each member that assigns `Smoother`, and assumes it everywhere else. The condition doesn't call `Range.Contains`.
 
 | Member | Preconditions | Postconditions | Nothrow |
 |--------|---------------|----------------|---------|
 | `SensorPipeline(Calibration calibration, SensorRange range, Smoother smoother)` | `calibration is not null`, `smoother is not null` and `range is not null`, each with `ArgumentNullException`.<br>`range.Minimum <= smoother.Value && smoother.Value <= range.Maximum`, `ArgumentException`. | `Calibration == calibration && Range == range && Smoother == smoother` | Yes |
 | `Calibration Calibration { get; }` | | | Yes |
 | `SensorRange Range { get; }` | | | Yes |
-| `Smoother Smoother { get; }` | | | Yes |
-| `SensorPipeline Process(double raw)` | `double.IsFinite(raw)`, `ArgumentOutOfRangeException`. | `result.Calibration == Calibration && result.Range == Range` | Yes |
+| `Smoother Smoother { get; private set; }` | | | Yes |
+| `void Process(double raw)` | `double.IsFinite(raw)`, `ArgumentOutOfRangeException`. | `Smoother.Alpha == old Smoother.Alpha` | Yes |
 
-`Process` calls `Calibration.Apply(raw)`, then `Range.Clamp` on its result, then `Smoother.Update` on the clamped value, and returns a new pipeline with the new smoother.
+`Process` calls `Calibration.Apply(raw)`, then `Range.Clamp` on its result, then `Smoother.Update` on the clamped value, and assigns the result to `Smoother`. It reads `Smoother` into a local variable before the first call: the verification assumes that `Apply` and `Clamp` can change it, and could not prove the postcondition otherwise. A comment explains this.
 
-It has no failing variant. It shows the composition of the contracts, which the README explains step by step:
+Failing variant of `Process`: `Smoother = Previous.Update(Calibrated);`, without the clamping. The verification reports that the invariant may not hold. It doesn't report the precondition of `Update`, since the failing variant of `Apply`, compiled in the same build, promises a finite result.
+
+`Process` shows the composition of the contracts, which the README explains step by step:
 + The precondition of `Process` meets the precondition of `Apply`.
 + The postcondition of `Apply`, not NaN, meets the precondition of `Clamp`.
 + The postcondition of `Clamp`, within the range, implies that the clamped value is finite, which meets the precondition of `Update`.
-+ The postcondition of `Update`, between the previous value and the sample, which are both within the range, establishes the invariant of the new pipeline.
++ The postcondition of `Update`, between the previous value and the sample, which are both within the range, keeps the invariant of the pipeline.
 
 None of these steps looks at the code of the called methods: each call is verified against the contract of the method it calls.
 
@@ -162,7 +166,7 @@ None of these steps looks at the code of the called methods: each call is verifi
 | Build | Result |
 |-------|--------|
 | `Verification` configuration | The verification succeeds, with no error. |
-| `Verification` configuration with `SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply` and `Smoother.Update`, and no other error. |
+| `Verification` configuration with `SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply`, `Smoother.Update` and `SensorPipeline.Process`, and no other error. |
 
 The README lists the error of each failing variant, as reported by the build, once the implementation gives their exact text.
 

@@ -3,7 +3,7 @@ namespace CSharpV.Demo.Sensor;
 using System;
 
 /// <summary>
-/// The processing of a raw sensor value: calibration, then clamping to the valid range, then smoothing. Each call returns a new instance with the updated smoother.
+/// The processing of a raw sensor value: calibration, then clamping to the valid range, then smoothing. Each call updates the smoother.
 /// </summary>
 /// <invariant condition="Range.Minimum &lt;= Smoother.Value &amp;&amp; Smoother.Value &lt;= Range.Maximum">The smoothed value is within the range.</invariant>
 public sealed class SensorPipeline
@@ -50,25 +50,31 @@ public sealed class SensorPipeline
     /// Gets the smoother of the values within the range.
     /// </summary>
     /// <nothrow/>
-    public Smoother Smoother { get; }
+    public Smoother Smoother { get; private set; }
 
     /// <summary>
-    /// Processes a raw value.
+    /// Processes a raw value, and updates the smoother with the result.
     /// </summary>
     /// <param name="raw">The raw value.</param>
-    /// <returns>A pipeline with the same calibration and range, and a smoother updated with the processed value.</returns>
     /// <precondition cref="ArgumentOutOfRangeException" condition="double.IsFinite(raw)"><paramref name="raw"/> is finite.</precondition>
     /// <nothrow/>
-    /// <postcondition condition="result.Calibration == Calibration &amp;&amp; result.Range == Range">The calibration and the range are unchanged.</postcondition>
-    public SensorPipeline Process(double raw)
+    /// <postcondition condition="Smoother.Alpha == old Smoother.Alpha">The smoothing factor is unchanged.</postcondition>
+    public void Process(double raw)
     {
         if (!double.IsFinite(raw))
             throw new ArgumentOutOfRangeException(nameof(raw));
 
+        // The smoother is read first: during the calls below, it could change, as far as the verification knows.
+        Smoother Previous = Smoother;
         double Calibrated = Calibration.Apply(raw);
-        double Clamped = Range.Clamp(Calibrated);
-        Smoother Updated = Smoother.Update(Clamped);
 
-        return new(Calibration, Range, Updated);
+#if SHOW_FAILURES
+        // This forgets the clamping: the calibrated value can be outside the range, and so can the new value of the smoother, which breaks the invariant.
+        Smoother = Previous.Update(Calibrated);
+#else
+        double Clamped = Range.Clamp(Calibrated);
+
+        Smoother = Previous.Update(Clamped);
+#endif
     }
 }

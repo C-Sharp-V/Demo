@@ -2,7 +2,7 @@
 
 This is the specification of the bank account demo, one of the demos of the C#V contract verification in the Demo solution.
 
-Status: specification, 2026-11-24, revised 2026-11-26 for MpfrDotNet 1.1.1. The demo depends on the support of exact rationals by the CAWD translation, which is a proposal at this date, with backlog items C-Sharp-V/CawdTranslation#60, #61 and #62 (see [Prerequisite](#prerequisite)). It is implemented once that support is released.
+Status: specification, 2026-11-24, revised 2026-11-26 for MpfrDotNet 1.1.1, and 2026-12-24 to make the account mutable. The demo depends on the support of exact rationals by the CAWD translation, which is a proposal at this date, with backlog items C-Sharp-V/CawdTranslation#60, #61 and #62 (see [Prerequisite](#prerequisite)). It is implemented once that support is released.
 
 ## Purpose
 
@@ -11,7 +11,7 @@ Money is the classic case where `double` gives wrong answers and fixed-point int
 + Interest is computed exactly, then rounded to whole cents explicitly, with a postcondition that bounds the rounding error.
 + The invariants of an account are that its balance is never negative and always a whole number of cents. The rounding of interest is what keeps the second one, and the verification checks it.
 
-The demo uses the four kinds of contracts: preconditions, postconditions, type invariants and the `<nothrow>` tag, and three `Debug.Assert` statements that give the verification an intermediate step (see [Account](#account)). The `<unverified>` tag is not used and not mentioned.
+The demo uses the four kinds of contracts: preconditions, postconditions, type invariants and the `<nothrow>` tag, and `Debug.Assert` statements that give the verification an intermediate step (see [Account](#account)). The `<unverified>` tag is not used and not mentioned.
 
 The reader is a C# developer who discovers C#V. The code must read as ordinary, well-written C#, with contracts that a developer would want to write anyway.
 
@@ -24,6 +24,8 @@ It uses only what the proposal supports: the operators of `mpq_t`, including the
 MpfrDotNet has no `Floor()` method on `mpq_t`, by design: like GMP, it gives access to the numerator and the denominator, and leaves rounding to the integer division. The demo computes the floor itself, with `Money.Floor` (see [Money](#money)).
 
 The overloads of the constructors with a `canonicalize` parameter are obsolete in MpfrDotNet 1.1.1, and the build treats their use as an error: the demo doesn't use them.
+
+The invariants of `Account` read a property that changes. This needs versions of the C#V analyzer and of the verification package that support invariants over mutable state (C-Sharp-V/CawdTranslation#87).
 
 Before implementing the demo, check the final specification for any difference with the proposal.
 
@@ -70,16 +72,16 @@ A static class with the constants and the rules of amounts of money.
 | `static readonly mpq_t CentsPerUnit` | | 100, created with `new(100)`. |
 | `static mpz_t Floor(mpq_t value)` | None. Pure. | |
 | `static bool IsWholeCents(mpq_t amount)` | None. Pure. | |
-| `static mpq_t RoundDownToCents(mpq_t amount)` | `amount is not null`, `ArgumentNullException`. | `IsWholeCents(result)`<br>`result <= amount`<br>`amount - result < Cent` |
+| `static mpq_t RoundDownToCents(mpq_t amount)` | None. Pure. | `IsWholeCents(result)`<br>`result <= amount`<br>`amount - result < Cent` |
 | `static mpq_t Percent(long value)` | None. | `result * CentsPerUnit == value` |
 
 `Floor` returns `value.GetNumerator().Quotient(value.GetDenominator(), Rounding.TowardNegativeInfinity)`: the largest integer not above the value. The denominator is positive, so the quotient rounded toward negative infinity is Dafny's Euclidean division, whose properties Dafny knows.
 
 `IsWholeCents` returns `amount * CentsPerUnit == Floor(amount * CentsPerUnit)`: the amount in cents is an integer. The `mpq_t` is on the left, since MpfrDotNet compares an `mpq_t` with an `mpz_t`, and not the opposite.
 
-The parameters of `Floor` and `IsWholeCents` are not nullable and they have no precondition, since a pure method cannot check its argument: the verification reports a call with an argument that can be `null`.
+The parameters of `Floor`, `IsWholeCents` and `RoundDownToCents` are not nullable and they have no precondition, since a pure method cannot check its argument: the verification reports a call with an argument that can be `null`.
 
-`RoundDownToCents` returns `new mpq_t(Floor(amount * CentsPerUnit)) / CentsPerUnit`. The postconditions state the three properties of a rounding down: the result is in whole cents, it is not above the amount, and it is less than a cent below. They follow from the properties of the Euclidean division.
+`RoundDownToCents` returns `new mpq_t(Floor(amount * CentsPerUnit)) / CentsPerUnit`. The postconditions state the three properties of a rounding down: the result is in whole cents, it is not above the amount, and it is less than a cent below. They follow from the properties of the Euclidean division. It must be pure: the verification assumes that a call of any other method can change every balance, and `PayInterest` calls it before it changes the balance.
 
 `Percent` returns `new mpq_t(value, 100UL)`. It exists to give rates exactly, such as `Money.Percent(3)` for 3%.
 
@@ -87,52 +89,54 @@ Failing variant of `Percent`: it returns `value * 0.01`, with the `long` convert
 
 ### Account
 
-An immutable bank account. Each operation returns a new account.
+A bank account, whose operations change the balance.
 
 Invariants:
 + `Balance.Sign >= 0`: the balance is never negative.
 + `Money.IsWholeCents(Balance)`: the balance is always a whole number of cents.
 
+The invariants read a property that changes. They are supported because only the code of `Account` can write it: its `set` accessor is `private`. The verification checks the invariants in each member that assigns `Balance`, and assumes them everywhere else.
+
 | Member | Preconditions | Postconditions |
 |--------|---------------|----------------|
 | `Account(mpq_t balance)` | `balance is not null`, `ArgumentNullException`.<br>`balance.Sign >= 0`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(balance)`, `ArgumentException`. | `Balance == balance` |
-| `mpq_t Balance { get; }` | | |
-| `Account Deposit(mpq_t amount)` | `amount is not null`, `ArgumentNullException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `result.Balance == Balance + amount` |
-| `Account Withdraw(mpq_t amount)` | `amount is not null`, `ArgumentNullException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`amount <= Balance`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `result.Balance == Balance - amount` |
-| `Account PayInterest(mpq_t rate)` | `rate is not null`, `ArgumentNullException`.<br>`rate.Sign >= 0`, `ArgumentOutOfRangeException`. | `result.Balance >= Balance`<br>`result.Balance <= Balance + (Balance * rate)`<br>`Balance + (Balance * rate) - result.Balance < Money.Cent` |
-| `static void Transfer(Account from, Account to, mpq_t amount, out Account newFrom, out Account newTo)` | `from is not null`, `to is not null` and `amount is not null`, each with `ArgumentNullException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`amount <= from.Balance`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `newFrom.Balance == from.Balance - amount`<br>`newTo.Balance == to.Balance + amount`<br>`newFrom.Balance + newTo.Balance == from.Balance + to.Balance` |
+| `mpq_t Balance { get; private set; }` | | |
+| `void Deposit(mpq_t amount)` | `amount is not null`, `ArgumentNullException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `Balance == old Balance + amount` |
+| `void Withdraw(mpq_t amount)` | `amount is not null`, `ArgumentNullException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`amount <= Balance`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `Balance == old Balance - amount` |
+| `void PayInterest(mpq_t rate)` | `rate is not null`, `ArgumentNullException`.<br>`rate.Sign >= 0`, `ArgumentOutOfRangeException`. | `Balance >= old Balance`<br>`Balance <= old Balance + (old Balance * rate)`<br>`old Balance + (old Balance * rate) - Balance < Money.Cent` |
+| `static void Transfer(Account from, Account to, mpq_t amount)` | `from is not null`, `to is not null` and `amount is not null`, each with `ArgumentNullException`.<br>`from != to`, `ArgumentException`.<br>`amount.Sign > 0`, `ArgumentOutOfRangeException`.<br>`amount <= from.Balance`, `ArgumentOutOfRangeException`.<br>`Money.IsWholeCents(amount)`, `ArgumentException`. | `from.Balance == old from.Balance - amount`<br>`to.Balance == old to.Balance + amount`<br>`from.Balance + to.Balance == old from.Balance + old to.Balance` |
 
 The members check each precondition with `ArgumentNullException.ThrowIfNull`, or with an `if` and a `throw` of the exception given by its `cref`.
 
 Why the constructor: the invariants must be established when the account is created, and the balance is validated with conditions that involve the `Money` rules.
 
-`Deposit` and `Withdraw` return `new(Balance + amount)` and `new(Balance - amount)`. Their verification needs a property of whole cents: the sum and the difference of two amounts in whole cents are in whole cents. It follows from `IsWholeCents` and from the floor of an integer value, which is that value, but Dafny doesn't find the step alone. Each member states it with a `Debug.Assert` immediately before its `return`, after the argument checks, in this exact form:
+`Deposit` and `Withdraw` add the amount to the balance, or subtract it. Their verification needs a property of whole cents: the sum and the difference of two amounts in whole cents are in whole cents. It follows from `IsWholeCents` and from the floor of an integer value, which is that value, but Dafny doesn't find the step alone. Each member states it with a `Debug.Assert` immediately before the assignment, after the argument checks, in this exact form:
 
 ```cs
 // Deposit.
 Debug.Assert((Balance + amount) * Money.CentsPerUnit == Money.Floor(Balance * Money.CentsPerUnit) + Money.Floor(amount * Money.CentsPerUnit));
-return new(Balance + amount);
+Balance += amount;
 
 // Withdraw.
 Debug.Assert((Balance - amount) * Money.CentsPerUnit == Money.Floor(Balance * Money.CentsPerUnit) - Money.Floor(amount * Money.CentsPerUnit));
-return new(Balance - amount);
+Balance -= amount;
 ```
 
 The verification proves each assertion, then uses it: the new balance, in cents, is the sum or the difference of two integers. Each assertion has a comment that explains this. Without them, the verification of `Deposit` and `Withdraw` times out. `Account.cs` has `using System.Diagnostics;`.
 
-`PayInterest` computes the interest exactly, as `Balance * rate`, rounds it down with `Money.RoundDownToCents`, and returns `new(Balance + RoundedInterest)`. Its postconditions state that the account receives the interest, rounded down by less than a cent. The rounding is what keeps the balance in whole cents. As in `Deposit`, a `Debug.Assert` gives the intermediate step:
+`PayInterest` computes the interest exactly, as `Balance * rate`, rounds it down with `Money.RoundDownToCents`, and adds the result to the balance. Its postconditions state that the account receives the interest, rounded down by less than a cent. The rounding is what keeps the balance in whole cents. As in `Deposit`, a `Debug.Assert` gives the intermediate step:
 
 ```cs
 mpq_t RoundedInterest = Money.RoundDownToCents(Balance * rate);
 Debug.Assert((Balance + RoundedInterest) * Money.CentsPerUnit == Money.Floor(Balance * Money.CentsPerUnit) + Money.Floor(RoundedInterest * Money.CentsPerUnit));
-return new(Balance + RoundedInterest);
+Balance += RoundedInterest;
 ```
 
-`Transfer` is static: it involves two accounts and returns both. It calls `from.Withdraw(amount)` and `to.Deposit(amount)`, whose preconditions are those of `Transfer`. The third postcondition, the conservation of the total, follows from the first two: the README points out that it is exact, with no tolerance, which no `double` implementation could guarantee.
+`Transfer` is static: it involves two accounts. It checks its arguments, states the assertions of `Withdraw` for `from` and of `Deposit` for `to`, then assigns both balances. It doesn't call `Withdraw` and `Deposit`: the verification would no longer know the balance of one account after the call on the other, since the postconditions say nothing of other accounts. The accounts must be different, otherwise the first two postconditions would be false. The third postcondition, the conservation of the total, follows from the first two: the README points out that it is exact, with no tolerance, which no `double` implementation could guarantee.
 
 Failing variants:
-+ `Withdraw` without the precondition `amount <= Balance` and its check. The verification reports that the precondition of the constructor on the sign of the balance may not hold, since the balance can become negative.
-+ `PayInterest` without the rounding: it returns `new(Balance + (Balance * rate))`. The verification reports that the precondition `Money.IsWholeCents` of the constructor may not hold. The comment gives an example: a balance of 0.01 with a rate of 3% gives 0.0103.
++ `Withdraw` without the precondition `amount <= Balance` and its check. The verification reports that the invariant on the sign of the balance may not hold.
++ `PayInterest` without the rounding: it executes `Balance += Balance * rate;`. The verification reports that the invariant `Money.IsWholeCents(Balance)` may not hold. The comment gives an example: a balance of 0.01 with a rate of 3% gives 0.0103.
 
 ## Expected Results
 

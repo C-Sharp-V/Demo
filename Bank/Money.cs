@@ -1,6 +1,5 @@
 namespace CSharpV.Demo.Bank;
 
-using System;
 using MpirDotNet;
 
 /// <summary>
@@ -41,17 +40,12 @@ public static class Money
     /// </summary>
     /// <param name="amount">The amount.</param>
     /// <returns>The largest whole number of cents not above <paramref name="amount"/>.</returns>
-    /// <precondition cref="ArgumentNullException" condition="amount is not null"><paramref name="amount"/> is not <see langword="null"/>.</precondition>
     /// <nothrow/>
     /// <postcondition condition="IsWholeCents(result)">The result is a whole number of cents.</postcondition>
     /// <postcondition condition="result &lt;= amount">The result is not above the amount.</postcondition>
     /// <postcondition condition="amount - result &lt; Cent">The result is less than a cent below the amount.</postcondition>
     public static mpq_t RoundDownToCents(mpq_t amount)
-    {
-        ArgumentNullException.ThrowIfNull(amount);
-
-        return new mpq_t(Floor(amount * CentsPerUnit)) / CentsPerUnit;
-    }
+        => new mpq_t(Floor(amount * CentsPerUnit)) / CentsPerUnit;
 
     /// <summary>
     /// Gets a percentage as an exact rate.
