@@ -6,14 +6,14 @@ Each type is small, and shows one aspect:
 + `SensorRange` shows NaN: where a precondition is needed to exclude it, and where the comparisons already handle it.
 + `Calibration` shows overflow: a result that is never NaN, but can be infinite.
 + `Smoother` shows rounding: a postcondition that is true for real numbers, false for doubles, and rejected by the verification.
-+ `SensorPipeline` shows how the contracts compose: the postconditions of each step establish the preconditions of the next one.
++ `SensorPipeline` shows how the contracts compose: the postconditions of each step establish the preconditions of the next one. It also shows an invariant on a property that changes.
 
 ## Building
 
 | Command | Result |
 |---------|--------|
 | `dotnet build -c Verification -p:Platform=x64` | The verification succeeds, with no error. |
-| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply` and `Smoother.Update`, and no other error. |
+| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `SensorRange.Clamp`, `Calibration.Apply`, `Smoother.Update` and `SensorPipeline.Process`, and no other error. |
 
 The `Debug` and `Release` configurations build the code without verifying it.
 
@@ -43,7 +43,15 @@ This is a known problem of the linear interpolation formula, for which C++ added
 1. The precondition of `Process`, `double.IsFinite(raw)`, meets the precondition of `Apply`.
 2. The postcondition of `Apply`, not NaN, meets the precondition of `Clamp`.
 3. The postcondition of `Clamp`, within the range, implies that the clamped value is finite, which meets the precondition of `Update`.
-4. The postcondition of `Update`, between the previous value and the sample, which are both within the range, establishes the invariant of the new pipeline.
+4. The postcondition of `Update`, between the previous value and the sample, which are both within the range, keeps the invariant of the pipeline.
+
+## An Invariant On A Property That Changes
+
+`SensorPipeline` is an object that changes: `Process` replaces its smoother with an updated one. Its invariant, the smoothed value is within the range, reads `Smoother`, a property with a `private` `set` accessor. Only the code of `SensorPipeline` can change it, and the verification checks that each member that does so keeps the invariant. The rest of the program relies on it: at any time, the smoothed value of any pipeline is within the range.
+
+`Smoother` itself is immutable, and `Update` returns a new instance. If it could change, any code with access to the smoother could move its value out of the range, without the pipeline knowing.
+
+`Process` reads `Smoother` into a variable before it calls `Apply` and `Clamp`. The verification knows of a call only what the postconditions state, and those of `Apply` and `Clamp` don't say that the pipeline is unchanged. With the variable, it knows that the updated smoother comes from the one the pipeline had when `Process` was called, which proves the postcondition `Smoother.Alpha == old Smoother.Alpha`.
 
 ## Failing Variants
 
@@ -54,3 +62,4 @@ Build with `-p:DefineConstants=SHOW_FAILURES` to compile them instead of the cor
 | `SensorRange.Clamp` | Without the precondition `!double.IsNaN(value)` and its check. | `CAWD9001: a postcondition could not be proved on this return path`, on `Minimum <= result`. |
 | `Calibration.Apply` | With the postcondition `double.IsFinite(result)` instead of `!double.IsNaN(result)`. | `CAWD9001: a postcondition could not be proved on this return path`, on `double.IsFinite(result)`. |
 | `Smoother.Update` | `return new(Next, Alpha);`, without the clamping. | `CAWD9001: a postcondition could not be proved on this return path`, on both sides of the first postcondition, and `CAWD9001: a precondition for this call could not be proved`, on the precondition `double.IsFinite(value)` of the constructor. |
+| `SensorPipeline.Process` | `Smoother = Previous.Update(Calibrated);`, without the clamping. | `CAWD9001: assertion might not hold`, on the name of the method, which breaks the invariant of the pipeline. |
