@@ -18,7 +18,7 @@
         <PackageReference Include="C-Sharp-V.Analyzer" Version="2.3.2">
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
-        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.5" PrivateAssets="all" />
+        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.6" PrivateAssets="all" />
     </ItemGroup>
 
 </Project>
