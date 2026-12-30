@@ -18,7 +18,7 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="C-Sharp-V.LoopInvariant" Version="2.0.0" PrivateAssets="all" />
-        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.5" PrivateAssets="all" />
+        <PackageReference Include="C-Sharp-V.Verification" Version="1.2.7" PrivateAssets="all" />
     </ItemGroup>
 
 </Project>
