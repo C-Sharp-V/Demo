@@ -30,6 +30,11 @@ public static class ArrayStatistics
     public const int MaxPairLength = 1000;
 
     /// <summary>
+    /// The largest number of elements of an array in <see cref="Merge"/>.
+    /// </summary>
+    public const int MaxMergeLength = 1_000_000;
+
+    /// <summary>
     /// Counts the elements of an array that are greater than a threshold.
     /// </summary>
     /// <param name="values">The array.</param>
@@ -314,5 +319,56 @@ public static class ArrayStatistics
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Merges two sorted arrays.
+    /// </summary>
+    /// <param name="first">The first array, sorted in ascending order.</param>
+    /// <param name="second">The second array, sorted in ascending order.</param>
+    /// <returns>A new array with the elements of <paramref name="first"/> and <paramref name="second"/>, sorted in ascending order.</returns>
+    /// <precondition cref="ArgumentNullException" condition="first is not null"><paramref name="first"/> is not <see langword="null"/>.</precondition>
+    /// <precondition cref="ArgumentNullException" condition="second is not null"><paramref name="second"/> is not <see langword="null"/>.</precondition>
+    /// <precondition cref="ArgumentException" condition="first.Length &lt;= MaxMergeLength"><paramref name="first"/> has at most <see cref="MaxMergeLength"/> elements.</precondition>
+    /// <precondition cref="ArgumentException" condition="second.Length &lt;= MaxMergeLength"><paramref name="second"/> has at most <see cref="MaxMergeLength"/> elements.</precondition>
+    /// <nothrow/>
+    /// <postcondition condition="result.Length == first.Length + second.Length">The result has as many elements as the two arrays together.</postcondition>
+    public static int[] Merge(int[] first, int[] second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+
+        if (first.Length > MaxMergeLength)
+            throw new ArgumentException("The array has too many elements.", nameof(first));
+
+        if (second.Length > MaxMergeLength)
+            throw new ArgumentException("The array has too many elements.", nameof(second));
+
+        int[] merged = new int[first.Length + second.Length];
+        int i = 0;
+        int j = 0;
+        while (i < first.Length || j < second.Length)
+        {
+            Loop.Invariant(0 <= i && i <= first.Length);
+            Loop.Invariant(0 <= j && j <= second.Length);
+#if SHOW_FAILURES
+            // Nothing states why this loop ends: only one of i and j increases in each iteration, and the verification doesn't guess that their sum always does.
+#else
+            Loop.Decreases(first.Length - i + second.Length - j);
+#endif
+
+            if (j == second.Length || (i < first.Length && first[i] <= second[j]))
+            {
+                merged[i + j] = first[i];
+                i = i + 1;
+            }
+            else
+            {
+                merged[i + j] = second[j];
+                j = j + 1;
+            }
+        }
+
+        return merged;
     }
 }
