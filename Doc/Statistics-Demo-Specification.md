@@ -2,7 +2,7 @@
 
 This is the specification of the statistics demo, one of the demos of the C#V contract verification in the Demo solution.
 
-Status: specification, 2026-12-23. The demo requires Verification 1.2.4 and LoopInvariant 2.0.0 or later, the first versions that support the `Position` property and prove invariants with LINQ queries reliably.
+Status: specification, 2026-12-23, updated 2027-01-01 with `Merge`. The demo requires Verification 1.2.8 and LoopInvariant 2.1.0 or later, the first versions that support `Loop.Decreases`.
 
 ## Purpose
 
@@ -14,10 +14,11 @@ The demo shows:
 + An invariant that proves the absence of overflow.
 + Invariants that state something of every element already seen, with the LINQ queries `All` and `Contains`, and prove postconditions that define the result exactly.
 + The rule that an invariant must also hold when the loop exits, and so is not the condition of the loop.
++ `Loop.Decreases`, which states why a loop ends when the verification cannot find it.
 
 It also uses preconditions, postconditions and the `<nothrow>` tag, as the other demos do.
 
-The reader is a C# developer who discovers C#V and has seen at least one of the other demos. The README explains the invariants, and refers to the README of the LoopInvariant package for the complete rules.
+The reader is a C# developer who discovers C#V and has seen at least one of the other demos. The README explains the invariants and `Loop.Decreases`, and refers to the README of the LoopInvariant package for the complete rules.
 
 ## Solution Layout
 
@@ -51,7 +52,7 @@ The bounds of the nested loops use a constant, `MaxPairLength`, rather than the 
 
 As in the other demos, some members have a failing variant, compiled only when the `SHOW_FAILURES` symbol is defined, with `#if SHOW_FAILURES` around the variant and `#else` around the correct version. Each variant has a comment, a full sentence, that states the bug and why the verification finds it. Each failing variant replaces a different member, so that all of them are compiled together with `SHOW_FAILURES`.
 
-The failing variants are the classic invariant mistakes: an invariant that is the condition of the loop, a missing invariant, and an invariant of a nested loop that forgets the outer position. The last one, in `Max`, is a mistake in the code, a wrong initial value, that the invariants find.
+The failing variants are the classic invariant mistakes: an invariant that is the condition of the loop, a missing invariant, and an invariant of a nested loop that forgets the outer position. The one in `Max` is a mistake in the code, a wrong initial value, that the invariants find. In `Merge`, the call of `Loop.Decreases` is missing.
 
 ## Members
 
@@ -63,6 +64,7 @@ The conditions below are written in C#. In the documentation comments, `&&` and 
 | `const int MaxValue = 1_000_000` | | |
 | `const int MaxStep = 1000` | | |
 | `const int MaxPairLength = 1000` | | |
+| `const int MaxMergeLength = 1_000_000` | | |
 | `static int CountAbove(int[] values, int threshold)` | `values is not null`, `ArgumentNullException`. | `0 <= result && result <= values.Length` |
 | `static int CountAboveInRange(int[] values, int start, int end, int threshold)` | `values is not null`, `ArgumentNullException`.<br>`0 <= start && start <= end && end <= values.Length`, `ArgumentOutOfRangeException`. | `0 <= result && result <= end - start` |
 | `static int FirstMultipleAbove(int value, int step)` | `0 <= value && value <= MaxValue`, `ArgumentOutOfRangeException`.<br>`1 <= step && step <= MaxStep`, `ArgumentOutOfRangeException`. | `value < result && result <= value + step` |
@@ -70,6 +72,7 @@ The conditions below are written in C#. In the documentation comments, `&&` and 
 | `static int CountSmallerPairs(int[] first, int[] second)` | `first is not null`, `ArgumentNullException`.<br>`second is not null`, `ArgumentNullException`.<br>`first.Length <= MaxPairLength`, `ArgumentException`.<br>`second.Length <= MaxPairLength`, `ArgumentException`. | `0 <= result && result <= MaxPairLength * first.Length` |
 | `static int Max(int[] values)` | `values is not null`, `ArgumentNullException`.<br>`values.Length > 0`, `ArgumentException`. | `values.Contains(result)`<br>`values.All(x => x <= result)` |
 | `static int IndexOf(int[] values, int value)` | `values is not null`, `ArgumentNullException`. | `-1 <= result && result < values.Length`<br>`result != -1 \|\| !values.Contains(value)`<br>`result == -1 \|\| (values[result] == value && !values.Take(result).Contains(value))` |
+| `static int[] Merge(int[] first, int[] second)` | `first is not null`, `ArgumentNullException`.<br>`second is not null`, `ArgumentNullException`.<br>`first.Length <= MaxMergeLength`, `ArgumentException`.<br>`second.Length <= MaxMergeLength`, `ArgumentException`. | `result.Length == first.Length + second.Length` |
 
 The methods check their arguments with `ArgumentNullException.ThrowIfNull`, the throw helpers of `ArgumentOutOfRangeException`, or an `if` statement and a `throw`.
 
@@ -111,15 +114,24 @@ Failing variant: `max` is initially 0, which gives a wrong result when all eleme
 
 A `while` loop that returns `i` when `values[i]` is `value`, and -1 after the loop, with the invariants `0 <= i && i <= values.Length` and `!values.Take(i).Contains(value)`. The second invariant proves that the value is not in the array when the result is -1, and otherwise that the result is its first position.
 
+### Merge
+
+A `while` loop that copies the smallest of the next elements of `first` and `second` to the result, while `i < first.Length || j < second.Length`, with the invariants `0 <= i && i <= first.Length` and `0 <= j && j <= second.Length`, and `Loop.Decreases(first.Length - i + second.Length - j)`. Only one of `i` and `j` increases in each iteration, so the number of elements left in the two arrays is the value that proves that the loop ends. The preconditions on the lengths are required: the length of the result must fit in an `int`.
+
+The postcondition states only the length of the result. That it is sorted is not stated, and neither is the requirement that the two arrays are sorted, which is only in the documentation of the parameters.
+
+Failing variant: `Loop.Decreases` is missing. The verification reports that it cannot prove that the loop ends.
+
 ## Expected Results
 
 | Build | Result |
 |-------|--------|
 | `Verification` configuration | The verification succeeds, with no error. |
-| `Verification` configuration with `SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum`, `CountSmallerPairs` and `Max`, and no other error. |
+| `Verification` configuration with `SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum`, `CountSmallerPairs`, `Max` and `Merge`, and no other error. |
 
 The README lists the failing variants and the error each one produces.
 
 ## Out Of Scope
 
 + Postconditions that define a count or a sum exactly, such as the number of elements greater than the threshold (see [Conditions With Quantifiers](#conditions-with-quantifiers)).
++ Postconditions that state that the result of `Merge` is sorted and has the elements of the two arrays.

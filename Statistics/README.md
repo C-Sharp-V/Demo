@@ -12,13 +12,14 @@ The invariants are written in plain C#, with the `C-Sharp-V.LoopInvariant` packa
 + `CountSmallerPairs` counts pairs of elements of two arrays, with nested `foreach` loops.
 + `Max` finds the largest element of an array, with a `for` loop and invariants on every element already seen.
 + `IndexOf` finds the first position of a value, with a `while` loop, and shows that a value that is not found is not in the array.
++ `Merge` merges two sorted arrays, with a `while` loop that the verification cannot prove to end without help.
 
 ## Building
 
 | Command | Result |
 |---------|--------|
 | `dotnet build -c Verification -p:Platform=x64` | The verification succeeds, with no error. |
-| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum`, `CountSmallerPairs` and `Max`, and no other error. |
+| `dotnet build -c Verification -p:Platform=x64 -p:DefineConstants=SHOW_FAILURES` | The verification fails, with errors in `CountAboveInRange`, `Sum`, `CountSmallerPairs`, `Max` and `Merge`, and no other error. |
 
 The `Debug` and `Release` configurations build the code without verifying it.
 
@@ -111,9 +112,39 @@ After the loop, `i` is `values.Length`, so the first `i` elements are the whole 
 
 The queries are only in the contracts and the invariants: at runtime, the methods don't use LINQ.
 
+## Proving That A Loop Ends
+
+The verification also proves that every loop ends. It looks for a value that decreases in each iteration, and usually finds it in the condition of the loop: with `i < values.Length`, it is `values.Length - i`. This is why the other loops of this demo say nothing about it.
+
+The loop of `Merge` takes an element from one array or from the other, so only one of `i` and `j` increases in each iteration. Neither of them proves alone that the loop ends, but the number of elements left in the two arrays does. `Loop.Decreases` states it:
+
+```csharp
+while (i < first.Length || j < second.Length)
+{
+    Loop.Invariant(0 <= i && i <= first.Length);
+    Loop.Invariant(0 <= j && j <= second.Length);
+    Loop.Decreases(first.Length - i + second.Length - j);
+
+    if (j == second.Length || (i < first.Length && first[i] <= second[j]))
+    {
+        merged[i + j] = first[i];
+        i = i + 1;
+    }
+    else
+    {
+        merged[i + j] = second[j];
+        j = j + 1;
+    }
+}
+```
+
+The value must be lower at the end of each iteration, and at least 0 at the start, which the two invariants prove here. As with `Loop.Invariant`, the compiler removes the call.
+
 ## What The Verification Does Not Show
 
 The postconditions of the counts and of the sum bound the results, but don't define them exactly: they state that the count is at most the number of elements, not that it is the number of elements greater than the threshold. The exact postcondition, `result == values.Count(x => x > threshold)`, is not proved by the current version of C#V, even with the same condition on the elements already seen as an invariant.
+
+In the same way, the postcondition of `Merge` states only the length of the result, not that it is sorted, nor that it has the elements of the two arrays. No precondition requires the arrays to be sorted: if they are not, the result is not sorted either.
 
 ## Failing Variants
 
@@ -125,3 +156,4 @@ Build with `-p:DefineConstants=SHOW_FAILURES` to compile them instead of the cor
 | `Sum` | No invariant. | `CAWD9001: result of operation might violate newtype constraint for 'int32'`, on the addition, and `CAWD9001: a postcondition could not be proved on this return path`, on both bounds of the postcondition. |
 | `CountSmallerPairs` | The invariant of the inner loop `count <= MaxPairLength * first.Position`, which forgets the pairs already counted with the current element. | `CAWD9001: this invariant could not be proved to be maintained by the loop`, on the invariant of the inner loop. |
 | `Max` | The search starts from 0 rather than from the first element. | `CAWD9001: this loop invariant could not be proved on entry`, on the invariant `values.Take(i).Contains(max)`: 0 may not be an element of the array. |
+| `Merge` | No `Loop.Decreases`. | `CAWD9001: cannot prove that the loop ends; try adding a call to Loop.Decreases at the start of its body, with a value that decreases at each iteration`, on the loop. |
